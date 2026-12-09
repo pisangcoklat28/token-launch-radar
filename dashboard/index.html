@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — a ledger of the tokenless</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">Sealed snapshot · <span data-fill="asof"></span> · <span data-fill="source"></span> · no live data, nothing fetched</p>
+    <h1>Token Launch Radar</h1>
+    <p class="standfirst">A ledger of the tokenless. Every protocol in the snapshot that has no token of its own is
+    ranked by the launch value the snapshot's own record implies for it — and every figure on this page
+    can be traced back to that record. Open any row: the derivation is printed, not asserted.</p>
+    <div class="stats" id="stats"></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section id="board-section">
+    <div class="sec-head">
+      <h2>The board</h2>
+      <p class="sec-note"><span id="shown-count"></span> Click a column head to sort; click a row for its worksheet.</p>
+    </div>
+    <div class="controls">
+      <label>Verdict
+        <select id="f-verdict">
+          <option value="all">All verdicts</option>
+          <option value="work">Work it</option>
+          <option value="watch">Watch it</option>
+          <option value="leave">Leave it</option>
+        </select>
+      </label>
+      <label>Category
+        <select id="f-category"><option value="all">All categories</option></select>
+      </label>
+      <label>Chain
+        <select id="f-chain"><option value="all">All chains</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="f-watch"> Watchlist only</label>
+      <label class="grow">Search
+        <input type="text" id="f-query" placeholder="protocol name…">
+      </label>
+    </div>
+    <div class="table-box">
+      <table id="board">
+        <thead><tr id="board-head"></tr></thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="detail-section">
+    <div class="sec-head">
+      <h2>Worksheet</h2>
+      <p class="sec-note">One protocol, taken apart: where its value comes from, what the record says about its chances, and what farming it would cost.</p>
+    </div>
+    <div id="detail"></div>
+  </section>
+
+  <section id="evidence-section">
+    <div class="sec-head">
+      <h2>The evidence</h2>
+      <p class="sec-note">The 128 protocols whose token already trades are the only evidence a launch value can stand on. Filled dots are that evidence; the solid line is the curve fitted to it; the dashed lines carry the middle half of the model's own leave-one-out errors. Hollow marks are the board's rows, placed by the same curve.</p>
+    </div>
+    <div id="scatter" class="chart-box"></div>
+  </section>
+
+  <section id="method-section">
+    <div class="sec-head">
+      <h2>How the numbers are made</h2>
+      <p class="sec-note">The method, stated plainly enough to be checked against the snapshot.</p>
+    </div>
+    <div class="method-grid">
+      <div class="card">
+        <h3>1 · The launch curve</h3>
+        <p>Take the <b data-fill="fittedon"></b> protocols whose token already trades with a market cap. Fit one
+        least-squares line of log<sub>10</sub>(market cap) on log<sub>10</sub>(TVL) through them:</p>
+        <p class="formula">log<sub>10</sub>(value) = <span data-fill="intercept"></span> + <span data-fill="slope"></span> × log<sub>10</sub>(TVL)</p>
+        <p>That line is the spine of every value on the board. Nothing else is priced by hand, and no
+        protocol's name appears anywhere in the model.</p>
+      </div>
+      <div class="card">
+        <h3>2 · The category nudge</h3>
+        <p>A row's category may pull the curve's answer part-way toward what its own priced peers
+        actually achieved: the peers' median market-cap-to-TVL ratio, times this row's TVL. The pull is
+        capped at <b data-fill="weightcap"></b> and shrinks with thin evidence — weight
+        0.25 × n/(n+4) for n priced peers — so a single outlandish peer cannot drag a row away from the
+        curve. The peers behind each nudge are named, with their figures, in the row's worksheet.</p>
+      </div>
+      <div class="card">
+        <h3>3 · The honest error</h3>
+        <p>The model was graded by leave-one-out: each priced protocol was predicted by a model that
+        had never seen it. The mean absolute miss is <b data-fill="maeval"></b> in natural-log units —
+        a typical prediction lands within a factor of about <b data-fill="maefactor"></b> of the real
+        cap, either way. The middle half of those misses
+        (<span data-fill="bandlo"></span> to <span data-fill="bandhi"></span>) becomes every row's
+        plausible range. Growth, age and chain-count terms were tested against the same rule and made
+        the held-out error worse, so they are printed as facts but never move a price.</p>
+      </div>
+      <div class="card">
+        <h3>4 · The launch record</h3>
+        <p>Odds are a record, not a prophecy. In the whole snapshot, <b data-fill="tokshare"></b> of
+        protocols already hold a token. For a row's own category-and-age cell, that share is counted
+        raw, then shrunk toward its category's share and the universe's, so a cell of three protocols
+        cannot shout. The cell's own counts are printed in the worksheet.</p>
+      </div>
+      <div class="card">
+        <h3>5 · The verdict</h3>
+        <p>Farming is priced like work. A plan's expected capture is
+        value × odds × <b data-fill="capture"></b> — a stated planning share of one wallet in
+        twenty-five thousand of the launch. Subtract the plan's cash costs, divide by its hours:
+        <b>Work it</b> at $20 an hour or better, <b>Watch it</b> from $4, <b>Leave it</b> below that.
+        The arithmetic is printed in full in every worksheet, so a reader who disagrees with the share
+        can redo it with their own.</p>
+      </div>
+      <div class="card">
+        <h3>What this page is not</h3>
+        <p>Not a prediction that any of these protocols will launch, or when. The snapshot is the whole
+        universe: no live prices, no announcements, no outside data were used, and none could be —
+        the program that built this page ran offline over the sealed record alone.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="ledger-section">
+    <div class="sec-head">
+      <h2>Coverage ledger</h2>
+      <p class="sec-note">All <span data-fill="total"></span> protocols in the snapshot, accounted for. Nothing is silently dropped: a protocol is either ranked, or set aside under a stated reason.</p>
+    </div>
+    <div id="ledger"></div>
+  </section>
+
+  <footer>
+    <p>Token Launch Radar · built from the sealed snapshot of <span data-fill="asof"></span> alone ·
+    board sorted by implied launch value · the house watchlist of <span data-fill="wl"></span> is covered in full.</p>
+  </footer>
+
+</main>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
