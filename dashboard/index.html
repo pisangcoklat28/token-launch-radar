@@ -21,6 +21,14 @@
 
 <main class="wrap">
 
+  <section id="shortlist-section">
+    <div class="sec-head">
+      <h2>The shortlist</h2>
+      <p class="sec-note" id="shortlist-note"></p>
+    </div>
+    <div id="shortlist"></div>
+  </section>
+
   <section id="board-section">
     <div class="sec-head">
       <h2>The board</h2>
@@ -95,28 +103,37 @@
       <div class="card">
         <h3>3 · The honest error</h3>
         <p>The model was graded by leave-one-out: each priced protocol was predicted by a model that
-        had never seen it. The mean absolute miss is <b data-fill="maeval"></b> in natural-log units —
-        a typical prediction lands within a factor of about <b data-fill="maefactor"></b> of the real
-        cap, either way. The middle half of those misses
-        (<span data-fill="bandlo"></span> to <span data-fill="bandhi"></span>) becomes every row's
-        plausible range. Growth, age and chain-count terms were tested against the same rule and made
-        the held-out error worse, so they are printed as facts but never move a price.</p>
+        had never seen it. The mean absolute miss is <b data-fill="maeval"></b> in natural-log units
+        and the median miss a factor of <b data-fill="medfactor"></b>; held-out predictions landed
+        within a factor of 2 for <b data-fill="within2"></b> of the evidence, within 5 for
+        <b data-fill="within5"></b>, and within 10 for <b data-fill="within10"></b>. That is the
+        honest accuracy of ten snapshot fields — a ranking instrument, not a price quote. The middle
+        half of those misses (<span data-fill="bandlo"></span> to <span data-fill="bandhi"></span>)
+        becomes every row's plausible range. Growth, age and chain-count terms were tested against
+        the same rule and made the held-out error worse, so they are printed as facts but never move
+        a price.</p>
       </div>
       <div class="card">
         <h3>4 · The launch record</h3>
         <p>Odds are a record, not a prophecy. In the whole snapshot, <b data-fill="tokshare"></b> of
         protocols already hold a token. For a row's own category-and-age cell, that share is counted
         raw, then shrunk toward its category's share and the universe's, so a cell of three protocols
-        cannot shout. The cell's own counts are printed in the worksheet.</p>
+        cannot shout. Read it as a planning weight, not a launch probability: a protocol still
+        tokenless today has already survived part of the record. The cell's own counts are printed
+        in the worksheet so the weight can be judged, not just taken.</p>
       </div>
       <div class="card">
         <h3>5 · The verdict</h3>
         <p>Farming is priced like work. A plan's expected capture is
-        value × odds × <b data-fill="capture"></b> — a stated planning share of one wallet in
-        twenty-five thousand of the launch. Subtract the plan's cash costs, divide by its hours:
-        <b>Work it</b> at $20 an hour or better, <b>Watch it</b> from $4, <b>Leave it</b> below that.
-        The arithmetic is printed in full in every worksheet, so a reader who disagrees with the share
-        can redo it with their own.</p>
+        value × odds × <b data-fill="capture"></b> — a stated, deliberately conservative planning
+        share of one wallet in a hundred thousand of the launch, because real allocations are spread
+        over tens of thousands of qualifying wallets. Subtract the plan's cash costs, divide by its
+        hours: <b>Work it</b> at $20 an hour or better, <b>Watch it</b> from $4, <b>Leave it</b>
+        below that. At a generous share almost every row looks like work; at this one most rows are
+        honestly left. Every worksheet also prints the rate at a quarter and at two-and-a-half times
+        the share, plus the break-even share a $20-an-hour farm would need — so a reader who
+        disagrees can redo the verdict with their own number. Working capital is locked for the
+        plan's weeks, not spent, and is stated separately rather than hidden in the costs.</p>
       </div>
       <div class="card">
         <h3>What this page is not</h3>

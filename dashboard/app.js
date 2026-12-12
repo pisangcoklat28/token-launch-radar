@@ -52,11 +52,14 @@
     slope: curve.slope.toFixed(4),
     weightcap: Math.round(curve.peer_weight_cap * 100) + '%',
     maeval: curve.loo_mae_ln.toFixed(2),
-    maefactor: Math.exp(curve.loo_mae_ln).toFixed(1),
+    medfactor: '×' + Math.exp(curve.loo_median_abs_ln).toFixed(1),
+    within2: pct(curve.loo_within_2x, 0),
+    within5: pct(curve.loo_within_5x, 0),
+    within10: pct(curve.loo_within_10x, 0),
     bandlo: '×' + Math.exp(curve.band_lo_ln).toFixed(2),
     bandhi: '×' + Math.exp(curve.band_hi_ln).toFixed(2),
     tokshare: pct((laneCount.priced + laneCount['token-unpriced']) / total, 1),
-    capture: '1/25,000',
+    capture: '1/' + Math.round(1 / curve.capture_share).toLocaleString('en-US'),
     total: total,
     wl: D.watchlist_size
   };
@@ -71,8 +74,33 @@
     [board.length, 'ranked on the board'],
     [D.watchlist_size + ' of ' + D.watchlist_size, 'watchlist covered'],
     [curve.fitted_on, 'priced protocols of evidence'],
-    ['×' + Math.exp(curve.loo_mae_ln).toFixed(1), 'typical leave-one-out miss']
+    ['×' + Math.exp(curve.loo_median_abs_ln).toFixed(1), 'median leave-one-out miss']
   ].map(function (s) { return '<div class="stat"><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('');
+
+  // ---------- the shortlist: best pay for a farmer's hour, not biggest value ----------
+  function chainsLabel(r, n) {
+    if (!r.chains.length) return '—';
+    return r.chains.slice(0, n).join(', ') + (r.chains.length > n ? ' +' + (r.chains.length - n) + ' more' : '');
+  }
+  var verdictCounts = { work: 0, watch: 0, leave: 0 };
+  board.forEach(function (r) { verdictCounts[r.econ.verdict] += 1; });
+  document.getElementById('shortlist-note').textContent =
+    'Ranked by net dollars per farming hour at the conservative capture share — the board below ranks by value. ' +
+    'Of ' + board.length + ' rows the verdicts fall ' + verdictCounts.work + ' Work it, ' +
+    verdictCounts.watch + ' Watch it, ' + verdictCounts.leave + ' Leave it: most farms do not pay for their hours.';
+  var shortlist = board.slice().sort(function (a, b) { return b.econ.net_per_hour - a.econ.net_per_hour; }).slice(0, 6);
+  document.getElementById('shortlist').innerHTML = shortlist.map(function (r, i) {
+    return '<button class="short" data-slug="' + r.slug + '"><span class="short-rank">' + (i + 1) + '</span>' +
+      '<span class="short-main"><b>' + esc(r.name) + '</b>' + (r.on_watchlist ? '<span class="wl">WATCHLIST</span>' : '') +
+      '<span class="psub">board #' + r.rank + ' · ' + esc(r.category || '—') + ' · ' + esc(chainsLabel(r, 2)) + '</span></span>' +
+      '<span class="short-fig"><b>' + mny(r.implied_value_usd) + '</b><span>implied value</span></span>' +
+      '<span class="short-fig"><b>' + rate(r.econ.net_per_hour) + '/hr</b><span>net of costs</span></span>' +
+      chip(r.econ.verdict) + '</button>';
+  }).join('');
+  document.getElementById('shortlist').addEventListener('click', function (e) {
+    var el = e.target.closest('[data-slug]');
+    if (el) select(el.getAttribute('data-slug'), true);
+  });
 
   // ---------- board: sort + filter state ----------
   var state = { sort: 'rank', dir: 1, verdict: 'all', category: 'all', chain: 'all', watch: false, query: '', sel: null };
@@ -166,17 +194,20 @@
       body.innerHTML = '<tr class="empty-row"><td colspan="11">No protocol on the board matches those filters.</td></tr>';
       return;
     }
+    var logLo = Math.log10(board[board.length - 1].implied_value_usd);
+    var logHi = Math.log10(board[0].implied_value_usd);
     body.innerHTML = rows.map(function (r) {
+      var barW = Math.max(3, Math.round(100 * (Math.log10(r.implied_value_usd) - logLo) / (logHi - logLo)));
       return '<tr data-slug="' + r.slug + '"' + (r.slug === state.sel ? ' class="sel"' : '') + '>' +
         '<td class="rank">' + r.rank + '</td>' +
         '<td><span class="pname">' + esc(r.name) + '</span>' +
           (r.on_watchlist ? '<span class="wl">WATCHLIST</span>' : '') +
-          '<span class="psub">' + esc(r.slug) + ' · ' + esc(r.chains.join(', ') || '—') + '</span></td>' +
+          '<span class="psub">' + esc(r.slug) + ' · ' + esc(chainsLabel(r, 3)) + '</span></td>' +
         '<td>' + esc(r.category || '—') + '</td>' +
         '<td class="n">' + mny(r.tvl_usd) + '</td>' +
         chg(r.change_7d) +
         '<td class="n">' + age(r.age_days) + '</td>' +
-        '<td class="n"><b>' + mny(r.implied_value_usd) + '</b></td>' +
+        '<td class="n"><b>' + mny(r.implied_value_usd) + '</b><span class="vbar"><i style="width:' + barW + '%"></i></span></td>' +
         '<td class="band">' + mny(r.derivation.band_lo_usd) + ' – ' + mny(r.derivation.band_hi_usd) + '</td>' +
         '<td class="n">' + pct(r.odds) + '</td>' +
         '<td class="n">' + rate(r.econ.net_per_hour) + '</td>' +
@@ -241,13 +272,19 @@
     if (peers.length === 0) {
       peerBlock = '<p>No protocol in ' + esc(r.category || 'this category') + ' has a priced token in the snapshot, so there is no peer evidence to nudge with — the curve stands alone for this row.</p>';
     } else {
-      peerBlock = '<table class="mini"><tr><th>Peer</th><th class="n">TVL</th><th class="n">Market cap</th><th class="n">Cap / TVL</th></tr>' +
-        shown.map(function (p) {
-          return '<tr><td>' + esc(p.name) + '</td><td class="n">' + mny(p.tvl_usd) + '</td><td class="n">' + mny(p.mcap_usd) + '</td><td class="n">' + p.ratio.toFixed(2) + '</td></tr>';
+      var byRatio = peers.slice().sort(function (a, b) { return a.ratio - b.ratio; });
+      var midAt = (byRatio.length - 1) / 2;
+      var q = function (f) { return byRatio[Math.min(byRatio.length - 1, Math.floor(f * byRatio.length))].ratio; };
+      var winStart = Math.max(0, Math.min(Math.floor(midAt) - 4, byRatio.length - 10));
+      peerBlock = '<table class="mini"><tr><th>Peer, by cap / TVL</th><th class="n">TVL</th><th class="n">Market cap</th><th class="n">Cap / TVL</th></tr>' +
+        byRatio.slice(winStart, winStart + 10).map(function (p, j) {
+          var isMid = Math.abs(winStart + j - midAt) < 1;
+          return '<tr' + (isMid ? ' class="median-row"' : '') + '><td>' + esc(p.name) + (isMid ? ' <span class="med-tag">median</span>' : '') + '</td><td class="n">' + mny(p.tvl_usd) + '</td><td class="n">' + mny(p.mcap_usd) + '</td><td class="n">' + p.ratio.toFixed(2) + '</td></tr>';
         }).join('') + '</table>' +
         '<p>' + d.peer_count + ' priced peer' + (d.peer_count === 1 ? '' : 's') + ' in ' + esc(r.category || 'the category') +
-        (peers.length > shown.length ? ', first ' + shown.length + ' shown' : '') +
-        '; their median cap/TVL of ' + d.peer_median_ratio.toFixed(3) + ' is the nudge\'s whole evidence.</p>';
+        (byRatio.length > 10 ? ', 10 around the median shown' : '') +
+        '; median cap/TVL ' + d.peer_median_ratio.toFixed(3) + ', middle half ' + q(0.25).toFixed(2) + '–' + q(0.75).toFixed(2) +
+        '. The median is the nudge\'s whole evidence; the spread is why its weight is capped.</p>';
     }
 
     var cell = r.odds_cell;
@@ -257,16 +294,26 @@
       : 'This row\'s listing date is not recorded, so no age cell can be counted for it; its odds fall back to its category\'s shrunk token share: <b>' + pct(r.odds) + '</b>.';
 
     var e = r.econ, plan = r.plan;
+    var rateAt = function (share) {
+      return (r.implied_value_usd * r.odds * share - plan.cash_cost_usd) / plan.total_hours;
+    };
+    var breakEven = (20 * plan.total_hours + plan.cash_cost_usd) / (r.implied_value_usd * r.odds);
     var verdictText =
       '<div class="derive">' +
-      '<div class="row"><span class="k">Implied value × odds × capture share 1/25,000</span><span class="num">' + full(e.expected_capture_usd) + '</span></div>' +
+      '<div class="row"><span class="k">Implied value × odds weight × capture share 1/100,000</span><span class="num">' + full(e.expected_capture_usd) + '</span></div>' +
       '<div class="row"><span class="k">Minus the plan\'s cash costs</span><span class="num">− ' + full(plan.cash_cost_usd) + '</span></div>' +
       '<div class="row"><span class="k">Net, over ' + plan.total_hours.toFixed(1) + ' hours of a farmer\'s time</span><span class="num">' + full(e.net_usd) + '</span></div>' +
-      '<div class="row total"><span>Net per hour</span><span class="num">' + rate(e.net_per_hour) + '</span></div></div>' +
+      '<div class="row total"><span>Net per hour</span><span class="num">' + rate(e.net_per_hour) + '</span></div>' +
+      '<div class="row sens"><span class="k">Same farm at capture 1/250,000 · 1/100,000 · 1/40,000</span><span class="num">' +
+        rate(rateAt(0.000004)) + ' · ' + rate(e.net_per_hour) + ' · ' + rate(rateAt(0.000025)) + ' /hr</span></div>' +
+      '<div class="row sens"><span class="k">Capture share a $20/hr farm would need here</span><span class="num">1 in ' +
+        Math.round(1 / breakEven).toLocaleString('en-US') + '</span></div>' +
+      '<div class="row sens"><span class="k">Working capital locked, not spent</span><span class="num">' +
+        full(plan.capital_usd) + ' for ' + plan.weeks + ' weeks</span></div></div>' +
       '<div class="verdict-line">' + chip(e.verdict) + '<span class="per">' + rate(e.net_per_hour) + ' / hr</span></div>' +
-      '<p>' + (e.verdict === 'work' ? 'At $20 an hour or better the farm pays for the attention it takes.'
-        : e.verdict === 'watch' ? 'Between $4 and $20 an hour: worth a cheap position and a calendar reminder, not a campaign.'
-        : 'Under $4 an hour the honest advice is to leave this one and spend the hours higher up the board.') + '</p>';
+      '<p>' + (e.verdict === 'work' ? 'At $20 an hour or better, even at the conservative share, the farm pays for the attention it takes.'
+        : e.verdict === 'watch' ? 'Between $4 and $20 an hour at the conservative share: worth a cheap position and a calendar reminder, not a campaign.'
+        : 'Under $4 an hour at the conservative share, the honest advice is to leave this one and spend the hours on the shortlist.') + '</p>';
 
     var moves = plan.moves.map(function (m, i) {
       return '<tr><td class="rank">' + (i + 1) + '</td><td class="mv">' + esc(m.move) + '</td>' +
@@ -366,6 +413,8 @@
 
   // ---------- first paint ----------
   select(hash.p || board[0].slug, false);
-  if (hash.p) document.getElementById('detail-section').scrollIntoView({ block: 'start' });
+  if (hash.s && document.getElementById(hash.s + '-section')) {
+    document.getElementById(hash.s + '-section').scrollIntoView({ block: 'start' });
+  } else if (hash.p) document.getElementById('detail-section').scrollIntoView({ block: 'start' });
   else if (hash.v || hash.c || hash.ch || hash.w) document.getElementById('board-section').scrollIntoView({ block: 'start' });
 })();
