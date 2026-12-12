@@ -142,6 +142,12 @@ export interface LaunchCurve {
   fitted_on: number;
   /** Leave-one-out mean absolute error, in natural-log units: the model's honest miss size. */
   loo_mae_ln: number;
+  /** Leave-one-out median absolute error (ln): the typical miss, unskewed by the worst cases. */
+  loo_median_abs_ln: number;
+  /** Share of leave-one-out predictions landing within a factor of 2 / 5 / 10 of the real cap. */
+  loo_within_2x: number;
+  loo_within_5x: number;
+  loo_within_10x: number;
   /** Leave-one-out residual quartiles (ln), the band every row's range is drawn from. */
   band_lo_ln: number;
   band_hi_ln: number;
@@ -262,11 +268,17 @@ export function fitLaunchCurve(priced: ProtocolRecord[]): LaunchCurve {
   }
   const sortedResiduals = [...residualsLn].sort((a, b) => a - b);
   const mae = residualsLn.reduce((s, v) => s + Math.abs(v), 0) / residualsLn.length;
+  const within = (factor: number): number =>
+    residualsLn.filter((v) => Math.abs(v) <= Math.log(factor)).length / residualsLn.length;
   return {
     intercept: fit.intercept,
     slope: fit.slope,
     fitted_on: priced.length,
     loo_mae_ln: mae,
+    loo_median_abs_ln: median(residualsLn.map((v) => Math.abs(v))),
+    loo_within_2x: within(2),
+    loo_within_5x: within(5),
+    loo_within_10x: within(10),
     band_lo_ln: quantile(sortedResiduals, 0.25),
     band_hi_ln: quantile(sortedResiduals, 0.75),
     peer_ratio_by_category: peers,
@@ -571,11 +583,15 @@ export function moveText(m: PlanMove): string {
 // The verdict: expected capture minus cash costs, per hour of a farmer's life.
 
 /**
- * The share of a launch's value one diligent qualifying wallet is planned to capture. A stated
- * planning constant — one wallet in twenty-five thousand of the value — printed on the dashboard
- * so any reader can redo the arithmetic with a different share if they disagree.
+ * The share of a launch's value one diligent qualifying wallet is planned to capture. A stated,
+ * deliberately conservative planning constant — one wallet in a hundred thousand of the value,
+ * because real allocations are spread over tens of thousands of qualifying wallets and the
+ * snapshot cannot say how many. Printed on the dashboard with a sensitivity table (a quarter
+ * and two-and-a-half times this share) and each row's break-even share, so any reader can redo
+ * the arithmetic with a different share if they disagree. At a generous share almost every row
+ * looks like work; at this one the verdict has teeth.
  */
-export const CAPTURE_SHARE = 0.00004;
+export const CAPTURE_SHARE = 0.00001;
 
 export type Verdict = 'work' | 'watch' | 'leave';
 
@@ -648,6 +664,10 @@ export interface RadarOutput {
     slope: number;
     fitted_on: number;
     loo_mae_ln: number;
+    loo_median_abs_ln: number;
+    loo_within_2x: number;
+    loo_within_5x: number;
+    loo_within_10x: number;
     band_lo_ln: number;
     band_hi_ln: number;
     peer_weight_cap: number;
@@ -744,6 +764,10 @@ export function buildRadar(snapshot: SnapshotDoc): RadarOutput {
       slope: round4(curve.slope),
       fitted_on: curve.fitted_on,
       loo_mae_ln: round4(curve.loo_mae_ln),
+      loo_median_abs_ln: round4(curve.loo_median_abs_ln),
+      loo_within_2x: round4(curve.loo_within_2x),
+      loo_within_5x: round4(curve.loo_within_5x),
+      loo_within_10x: round4(curve.loo_within_10x),
       band_lo_ln: round4(curve.band_lo_ln),
       band_hi_ln: round4(curve.band_hi_ln),
       peer_weight_cap: PEER_WEIGHT_CAP,
